@@ -11,18 +11,21 @@ export async function authenticate(req, res, next) {
       return res.status(401).json({ message: 'Authentication token is required' });
     }
 
-    const decoded = jwt.verify(token, env.jwtSecret);
+    // Pinning the algorithm blocks "alg: none" and algorithm-confusion attacks.
+    const decoded = jwt.verify(token, env.jwtSecret, { algorithms: ['HS256'] });
     const user = await findUserById(decoded.sub);
 
-    if (!user) {
-      return res.status(401).json({ message: 'Invalid token' });
+    // tokenVersion is bumped on logout and password reset, which revokes every previously issued token.
+    if (!user || (decoded.tv ?? 0) !== user.tokenVersion) {
+      return res.status(401).json({ message: 'Session expired. Please sign in again.' });
     }
 
     req.user = user;
     req.token = token;
-    next();
-  } catch (error) {
-    return res.status(401).json({ message: 'Unauthorized', error: error.message });
+    return next();
+  } catch {
+    // Never echo the verifier's error text back to the caller.
+    return res.status(401).json({ message: 'Unauthorized' });
   }
 }
 

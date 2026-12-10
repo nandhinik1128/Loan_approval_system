@@ -12,18 +12,17 @@ export function buildDocumentChecklist(catalog, filesByField = {}, existing = []
     for (const document of group.documents) {
       const existingDocument = existing.find((item) => item.id === document.id);
       const file = filesByField[document.id];
-      let status = existingDocument?.status || 'missing';
-      let flagReasons = existingDocument?.flagReasons || [];
 
-      if (existingDocument?.status === 'mismatch') {
-        status = 'mismatch';
-      } else if (file) {
-        status = 'uploaded';
-      }
+      // A fresh upload replaces the previous attempt completely: stale flags and an old admin "mismatch" verdict
+      // must not stick to a corrected document. Without a new file the previous state is carried over untouched.
+      let status = file ? 'uploaded' : existingDocument?.status || 'missing';
+      let flagReasons = file ? [] : existingDocument?.flagReasons || [];
 
       if (file) {
         const extension = path.extname(file.originalname).toLowerCase();
-        const expectedSlug = slugify(document.label);
+        // The catalogue's own filenameHint is `<id>.pdf`, so both the id and the label must be accepted as a match
+        // (the original label-only comparison flagged files that followed the app's own naming instruction).
+        const expectedSlugs = [slugify(document.id), slugify(document.label)];
         const actualSlug = slugify(path.basename(file.originalname, extension));
 
         if (!allowedMimeTypes.has(file.mimetype)) {
@@ -41,14 +40,10 @@ export function buildDocumentChecklist(catalog, filesByField = {}, existing = []
           flagReasons = [...flagReasons, 'File extension must be PDF, JPG, JPEG, or PNG'];
         }
 
-        if (!actualSlug.includes(expectedSlug) && !expectedSlug.includes(actualSlug)) {
+        if (!expectedSlugs.some((expected) => actualSlug.includes(expected) || (actualSlug && expected.includes(actualSlug)))) {
           status = 'flagged';
           flagReasons = [...flagReasons, `Filename must match document type: ${document.id}`];
         }
-      }
-
-      if (document.required && !file && !existingDocument) {
-        status = 'missing';
       }
 
       checklist.push({
@@ -63,7 +58,17 @@ export function buildDocumentChecklist(catalog, filesByField = {}, existing = []
         maxSizeMb: document.maxSizeMb,
         status,
         flagReasons: Array.from(new Set(flagReasons)),
-        uploadedAt: file ? new Date().toISOString() : existingDocument?.uploadedAt || null
+        uploadedAt: file ? new Date().toISOString() : existingDocument?.uploadedAt || null,
+        // Evidence collected earlier survives until the document is replaced.
+        ...(existingDocument && !file
+          ? {
+              originalName: existingDocument.originalName,
+              mimeType: existingDocument.mimeType,
+              fileSize: existingDocument.fileSize,
+              fileSha256: existingDocument.fileSha256,
+              verification: existingDocument.verification
+            }
+          : {})
       });
     }
   }
@@ -77,7 +82,8 @@ export function summarizeChecklist(checklist) {
       summary.total += 1;
       if (document.required) summary.required += 1;
       if (document.status === 'uploaded') summary.uploaded += 1;
-      if (document.status === 'missing') summary.missing += 1;
+      // Only *required* documents can block an application; optional ones (passport, KCC...) never do.
+      if (document.status === 'missing' && document.required) summary.missing += 1;
       if (document.status === 'flagged') summary.flagged += 1;
       return summary;
     },

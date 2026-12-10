@@ -21,6 +21,11 @@ function FormShell({ title, subtitle, children, footer }) {
   );
 }
 
+const readError = (exception) => {
+  const data = exception.response?.data;
+  return data?.details?.length ? `${data.message} ${data.details.map((item) => item.message).join(' · ')}`.trim() : data?.message || exception.message;
+};
+
 function useFormState(initialState) {
   const [values, setValues] = useState(initialState);
   const onChange = (event) => setValues((current) => ({ ...current, [event.target.name]: event.target.value }));
@@ -42,7 +47,7 @@ export function LoginPage() {
       await signIn(values);
       navigate(rolePath, { replace: true });
     } catch (exception) {
-      setError(exception.response?.data?.message || exception.message);
+      setError(readError(exception));
     }
   };
 
@@ -64,17 +69,17 @@ export function LoginPage() {
 export function SignupPage() {
   const navigate = useNavigate();
   const { signUp } = useAuth();
-  const { values, onChange } = useFormState({ name: '', email: '', phone: '', password: '', role: 'applicant' });
+  const { values, onChange } = useFormState({ name: '', email: '', phone: '', password: '', role: 'applicant', inviteCode: '' });
   const [error, setError] = useState('');
 
   const submit = async (event) => {
     event.preventDefault();
     setError('');
     try {
-      await signUp(values);
+      await signUp({ ...values, inviteCode: values.role === 'applicant' ? undefined : values.inviteCode });
       navigate(`/${values.role}`, { replace: true });
     } catch (exception) {
-      setError(exception.response?.data?.message || exception.message);
+      setError(readError(exception));
     }
   };
 
@@ -87,8 +92,15 @@ export function SignupPage() {
         <input name="name" placeholder="Name" value={values.name} onChange={onChange} className="w-full rounded-2xl border border-white/10 bg-ink px-4 py-3 text-white outline-none" />
         <input name="email" type="email" placeholder="Email" value={values.email} onChange={onChange} className="w-full rounded-2xl border border-white/10 bg-ink px-4 py-3 text-white outline-none" />
         <input name="phone" placeholder="Phone" value={values.phone} onChange={onChange} className="w-full rounded-2xl border border-white/10 bg-ink px-4 py-3 text-white outline-none" />
-        <input name="password" type="password" placeholder="Password" value={values.password} onChange={onChange} className="w-full rounded-2xl border border-white/10 bg-ink px-4 py-3 text-white outline-none" />
-        {error ? <div className="rounded-2xl border border-rose-500/20 bg-rose-500/10 p-3 text-sm text-rose-100">{error}</div> : null}
+        <input name="password" type="password" autoComplete="new-password" placeholder="Password" value={values.password} onChange={onChange} className="w-full rounded-2xl border border-white/10 bg-ink px-4 py-3 text-white outline-none" />
+        <p className="text-xs text-slate-400">At least 10 characters with an uppercase letter, a lowercase letter, a digit and a symbol.</p>
+        {values.role !== 'applicant' ? (
+          <div>
+            <input name="inviteCode" placeholder="Staff invite code" value={values.inviteCode} onChange={onChange} className="w-full rounded-2xl border border-white/10 bg-ink px-4 py-3 text-white outline-none" />
+            <p className="mt-1 text-xs text-slate-400">Admin and financier accounts need an invite code from your administrator. Applicants sign up freely.</p>
+          </div>
+        ) : null}
+        {error ? <div role="alert" className="rounded-2xl border border-rose-500/20 bg-rose-500/10 p-3 text-sm text-rose-100">{error}</div> : null}
         <button className="w-full rounded-2xl bg-gold py-3 font-semibold text-ink">Create account</button>
       </form>
     </FormShell>
@@ -109,7 +121,7 @@ export function ForgotPasswordPage() {
       setDemoOtp(response.data.otpForDemo || '');
       setStep(2);
     } catch (exception) {
-      setError(exception.response?.data?.message || exception.message);
+      setError(readError(exception));
     }
   };
 
@@ -120,7 +132,7 @@ export function ForgotPasswordPage() {
       await client.post('/auth/reset-password', values);
       setStep(3);
     } catch (exception) {
-      setError(exception.response?.data?.message || exception.message);
+      setError(readError(exception));
     }
   };
 

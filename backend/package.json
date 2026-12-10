@@ -1,21 +1,35 @@
 {
   "name": "loan-approval-system-server",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node src/index.js",
+    "dev": "node --watch src/index.js",
     "start": "node src/index.js",
-    "build": "echo \"Server is JavaScript and does not require a build step.\""
+    "build": "echo \"Server is JavaScript and does not require a build step.\"",
+    "test": "node --test --test-concurrency=1 \"tests/*.test.js\"",
+    "train": "python3 src/ml/train_model.py"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
+    "better-sqlite3": "^12.2.0",
     "cors": "^2.8.5",
     "dotenv": "^16.6.1",
+    "exifr": "^7.1.3",
     "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.16.3",
-    "multer": "^1.4.5-lts.2",
-    "pdfkit": "^0.17.2"
+    "multer": "^2.0.2",
+    "pdfjs-dist": "^4.10.38",
+    "pdfkit": "^0.17.2",
+    "qrcode": "^1.5.4",
+    "zod": "^3.25.76"
+  },
+  "optionalDependencies": {
+    "tesseract.js": "^6.0.1"
+  },
+  "devDependencies": {
+    "supertest": "^7.1.4"
   }
 }

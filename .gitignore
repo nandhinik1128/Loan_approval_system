@@ -7,3 +7,7 @@ backend/uploads/*
 !backend/uploads/.gitkeep
 frontend/dist
 coverage
+backend/storage/
+*.db
+*.db-wal
+*.db-shm

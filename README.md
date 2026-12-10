@@ -43,27 +43,24 @@ This is the folder structure
 
 ## Setup
 
-1. Install dependencies from the repository root.
-2. Copy `.env.example` to `.env` if you want to use MongoDB or override defaults.
-3. Start the backend and frontend together with `npm run dev`.
+1. `npm install` at the repository root (installs both workspaces).
+2. `cp .env.example .env` (all defaults work for a local demo; SQLite file is created automatically).
+3. `npm run dev` starts the API on :5000 and the client on :5173. Demo data is seeded on first start.
+4. Optional: `npm test --workspace backend` (63 tests) and `node frontend/scripts/checkParity.mjs` (browser vs server EMI parity).
+5. Optional: retrain the credit model with `python3 backend/src/ml/train_model.py` (add `--csv your.csv` to use real data).
+
+See `docs/UPGRADE_GUIDE.md` for architecture, design decisions and interview talking points.
 
 ### Environment Variables
 
-```bash
-PORT=5000
-MONGO_URI=mongodb://127.0.0.1:27017/loan_approval_system
-JWT_SECRET=replace-with-a-long-random-secret
-JWT_EXPIRES_IN=7d
-CLIENT_URL=http://localhost:5173
-```
+See `.env.example` for the full annotated list (JWT, invite code, DB path, upload dir, OCR, QR base URL).
 
 ## Available Scripts
 
 - `npm run dev` - starts server and client together
-- `npm run build` - runs the client production build and a server build stub
-- `npm run start` - starts the backend only
-- `npm run dev --workspace backend` - starts the backend only
-- `npm run dev --workspace frontend` - starts the frontend only
+- `npm run build` - client production build
+- `npm run start` - backend only
+- `npm test --workspace backend` - automated test suite
 
 ## GitHub Push
 
@@ -100,7 +97,7 @@ The backend seeds these demo users on first start:
 
 ## Notes
 
-- Allowed document formats are PDF, JPG, and PNG.
-- Maximum file size is 5MB per document.
-- The application will use MongoDB when `MONGO_URI` is present; otherwise it falls back to the built-in in-memory store so the app still runs without additional services.
-- The filename must match the document type slug shown in the UI.
+- Allowed document formats are PDF, JPG and PNG, max 5 MB each; file type is verified by magic bytes, not the extension.
+- Storage is SQLite (`better-sqlite3`) with versioned migrations; the schema is portable to PostgreSQL.
+- Staff signup needs `STAFF_INVITE_CODE`. Passwords need 10+ characters with upper, lower, digit and symbol.
+- The credit model is trained on synthetic data (documented in `train_model.py`); it demonstrates the pipeline, not real-world accuracy.

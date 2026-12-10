@@ -1,159 +1,86 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import client from '../../api/client.js';
-import MetricCard from '../../components/MetricCard.jsx';
-import StatusPill from '../../components/StatusPill.jsx';
+import AnalyticsCharts from '../../components/AnalyticsCharts.jsx';
+import ApplicationQueue from '../../components/ApplicationQueue.jsx';
+import AuditTimeline from '../../components/AuditTimeline.jsx';
 import DocumentChecklist from '../../components/DocumentChecklist.jsx';
+import ExplanationPanel from '../../components/ExplanationPanel.jsx';
+import StatusPill from '../../components/StatusPill.jsx';
+import useStaffApplications, { openDocument } from '../../components/useStaffApplications.js';
+import { apiError, Card, ghostButton, inputClass, Notice, primaryButton } from '../../components/ui.jsx';
+import { inr } from '../../utils/finance.js';
 
-const defaultDecision = { adminRecommendation: 'CONDITIONAL APPROVE', note: '', flaggedDocuments: [], mismatchedDocuments: [] };
+const blankReview = { adminRecommendation: 'CONDITIONAL APPROVE', note: '', flaggedDocuments: [], mismatchedDocuments: [] };
 
 export default function AdminDashboard() {
-  const [applications, setApplications] = useState([]);
-  const [selectedId, setSelectedId] = useState('');
-  const [selected, setSelected] = useState(null);
-  const [decision, setDecision] = useState(defaultDecision);
+  const { applications, selectedId, setSelectedId, selected, refresh } = useStaffApplications();
+  const [review, setReview] = useState(blankReview);
   const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [tab, setTab] = useState('review');
 
-  const selectedApplication = useMemo(() => selected, [selected]);
+  useEffect(() => { setReview(blankReview); setMessage(''); setError(''); }, [selectedId]);
 
-  useEffect(() => {
-    client.get('/applications').then((response) => {
-      setApplications(response.data.applications || []);
-      if (!selectedId && response.data.applications?.[0]) {
-        setSelectedId(response.data.applications[0].id);
-      }
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!selectedId) return;
-    client.get(`/applications/${selectedId}`).then((response) => {
-      setSelected(response.data.application);
-      setDecision((current) => ({ ...current, flaggedDocuments: [], mismatchedDocuments: [] }));
-    });
-  }, [selectedId]);
-
-  const refresh = async () => {
-    const response = await client.get('/applications');
-    setApplications(response.data.applications || []);
-    const current = response.data.applications?.find((application) => application.id === selectedId);
-    if (current) {
-      setSelected(current);
-    }
+  const toggle = (key, id, checked) => setReview((current) => ({ ...current, [key]: checked ? [...new Set([...current[key], id])] : current[key].filter((item) => item !== id) }));
+  const run = async (action, success) => {
+    setError(''); setMessage('');
+    try { await action(); setMessage(success); await refresh(); } catch (exception) { setError(apiError(exception)); }
   };
+  const saveReview = () => run(() => client.patch(`/applications/${selectedId}/admin-review`, { adminRecommendation: review.adminRecommendation, flaggedDocuments: review.flaggedDocuments, mismatchedDocuments: review.mismatchedDocuments, note: review.note || undefined }), 'Review saved.');
+  const addNote = () => review.note.trim() && run(async () => { await client.post(`/applications/${selectedId}/notes`, { note: review.note }); setReview((current) => ({ ...current, note: '' })); }, 'Note added to the audit trail.');
 
-  const handleCheckbox = (event, key) => {
-    const { value, checked } = event.target;
-    setDecision((current) => {
-      const next = new Set(current[key]);
-      if (checked) next.add(value);
-      else next.delete(value);
-      return { ...current, [key]: Array.from(next) };
-    });
-  };
-
-  const saveReview = async () => {
-    await client.patch(`/applications/${selectedId}/admin-review`, decision);
-    setMessage('Review saved.');
-    await refresh();
-  };
-
-  const addNote = async () => {
-    if (!decision.note.trim()) return;
-    await client.post(`/applications/${selectedId}/notes`, { note: decision.note });
-    setDecision((current) => ({ ...current, note: '' }));
-    await refresh();
-  };
-
-  const allDocuments = selectedApplication?.checklist || [];
-
+  const fraud = selected?.underwriting?.fraud;
+  const engine = selected?.underwriting?.recommendation;
   return (
-    <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
-      <section className="space-y-4">
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-1">
-          <MetricCard label="Applications" value={applications.length} tone="gold" />
-          <MetricCard label="Selected risk score" value={`${selectedApplication?.riskScore ?? 0}/100`} tone="danger" />
-        </div>
+    <div className="space-y-6">
+      <div className="flex gap-2">
+        {[['review', 'Review queue'], ['analytics', 'Portfolio analytics']].map(([id, label]) => <button key={id} onClick={() => setTab(id)} className={`rounded-full px-4 py-2 text-sm ${tab === id ? 'bg-gold font-semibold text-ink' : 'border border-white/10 text-slate-300 hover:bg-white/5'}`}>{label}</button>)}
+      </div>
 
-        <div className="rounded-[2rem] border border-white/10 bg-panel/80 p-5">
-          <h2 className="text-lg font-semibold text-white">Application Queue</h2>
-          <div className="mt-4 space-y-3">
-            {applications.map((application) => (
-              <button key={application.id} onClick={() => setSelectedId(application.id)} className={`w-full rounded-2xl border p-4 text-left transition ${selectedId === application.id ? 'border-gold bg-gold/10' : 'border-white/10 bg-white/5 hover:bg-white/8'}`}>
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <div className="font-semibold text-white">{application.applicantName}</div>
-                    <div className="text-sm text-slate-300">{application.loanType}</div>
+      {tab === 'analytics' ? <AnalyticsCharts /> : (
+        <div className="grid gap-6 xl:grid-cols-[0.8fr_1.2fr]">
+          <ApplicationQueue applications={applications} selectedId={selectedId} onSelect={setSelectedId} />
+          <section className="space-y-6">
+            {selected ? (
+              <>
+                <Card title="Application review" subtitle={`${selected.applicantName} · ${selected.applicantEmail}`} action={<StatusPill value={selected.status} />}>
+                  <div className="grid gap-3 text-sm text-slate-300 md:grid-cols-3">
+                    {[['Amount', inr(selected.requestedAmount)], ['Credit score', selected.creditScore], ['Existing DTI', `${selected.debtToIncome}%`], ['Engine', engine], ['Document fraud', fraud ? `${fraud.score}/100 · ${fraud.level}` : '—'], ['Flags', selected.flags?.length ? selected.flags.join(' · ') : 'None']].map(([label, value]) => <div key={label} className="rounded-2xl border border-white/10 bg-white/5 p-3"><div className="text-xs uppercase tracking-[0.2em] text-slate-400">{label}</div><div className="mt-1 text-white">{value}</div></div>)}
                   </div>
-                  <StatusPill value={application.status} />
-                </div>
-                <div className="mt-3 grid gap-2 text-xs text-slate-400 sm:grid-cols-2">
-                  <div>Credit score: {application.creditScore}</div>
-                  <div>DTI: {application.debtToIncome}%</div>
-                  <div>Request: ₹{new Intl.NumberFormat('en-IN').format(application.requestedAmount || 0)}</div>
-                  <div>Admin: {application.adminRecommendation || 'PENDING'}</div>
-                </div>
-              </button>
-            ))}
-          </div>
+                  {fraud?.formSignals?.length ? <div className="mt-3 space-y-2">{fraud.formSignals.map((signal, index) => <Notice key={index} tone="warn">{signal.message}</Notice>)}</div> : null}
+
+                  <div className="mt-5 grid gap-3 md:grid-cols-2">
+                    <select value={review.adminRecommendation} onChange={(event) => setReview((current) => ({ ...current, adminRecommendation: event.target.value }))} className={inputClass}><option>APPROVE</option><option>CONDITIONAL APPROVE</option><option>REJECT</option></select>
+                    <button onClick={saveReview} className={primaryButton}>Save recommendation</button>
+                    <textarea value={review.note} onChange={(event) => setReview((current) => ({ ...current, note: event.target.value }))} placeholder="Internal note" maxLength={1000} className={`${inputClass} min-h-24 md:col-span-2`} />
+                    <button onClick={addNote} className={ghostButton}>Add note only</button>
+                    <p className="self-center text-xs text-slate-400">Notes and reviews are appended to the tamper-evident audit trail.</p>
+                  </div>
+                  <div className="mt-4 space-y-2"><Notice tone="success">{message}</Notice><Notice tone="error">{error}</Notice></div>
+                </Card>
+
+                <Card title="Mark documents" subtitle="Tick Flag for a bad document, or Mismatch when identity details disagree.">
+                  <ul className="space-y-2">
+                    {(selected.checklist || []).map((document) => (
+                      <li key={document.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 text-sm">
+                        <span className="text-white">{document.label}</span>
+                        <span className="flex items-center gap-4 text-xs text-slate-300">
+                          <label className="flex items-center gap-1"><input type="checkbox" checked={review.flaggedDocuments.includes(document.id)} onChange={(event) => toggle('flaggedDocuments', document.id, event.target.checked)} /> Flag</label>
+                          <label className="flex items-center gap-1"><input type="checkbox" checked={review.mismatchedDocuments.includes(document.id)} onChange={(event) => toggle('mismatchedDocuments', document.id, event.target.checked)} /> Mismatch</label>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+
+                <Card title="AI assessment"><ExplanationPanel underwriting={selected.underwriting} showModel /></Card>
+                <DocumentChecklist documents={selected.checklist} showInstructions={false} staff onOpenFile={(document) => openDocument(selected.id, document)} />
+                <AuditTimeline applicationId={selected.id} refreshKey={selected.updatedAt || selected.auditTrail?.length} />
+              </>
+            ) : <Card><p className="text-slate-300">No application selected.</p></Card>}
+          </section>
         </div>
-      </section>
-
-      <section className="space-y-6">
-        {selectedApplication ? (
-          <>
-            <div className="rounded-[2rem] border border-white/10 bg-panel/80 p-6 shadow-glow">
-              <h2 className="text-xl font-semibold text-white">Application Review</h2>
-              <div className="mt-4 grid gap-3 md:grid-cols-2">
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-slate-300">Applicant: <span className="text-white">{selectedApplication.applicantName}</span></div>
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-slate-300">Email: <span className="text-white">{selectedApplication.applicantEmail}</span></div>
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-slate-300">Loan type: <span className="text-white">{selectedApplication.loanType}</span></div>
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-slate-300">Credit score: <span className="text-white">{selectedApplication.creditScore}</span></div>
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-slate-300">DTI: <span className="text-white">{selectedApplication.debtToIncome}%</span></div>
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-slate-300">Flags: <span className="text-white">{selectedApplication.flags?.join(', ') || 'None'}</span></div>
-              </div>
-              <div className="mt-6 grid gap-3 md:grid-cols-2">
-                <select value={decision.adminRecommendation} onChange={(event) => setDecision((current) => ({ ...current, adminRecommendation: event.target.value }))} className="rounded-2xl border border-white/10 bg-ink px-4 py-3 text-white outline-none">
-                  <option>APPROVE</option>
-                  <option>CONDITIONAL APPROVE</option>
-                  <option>REJECT</option>
-                </select>
-                <button onClick={saveReview} className="rounded-2xl bg-gold px-4 py-3 font-semibold text-ink">Save recommendation</button>
-              </div>
-
-              <div className="mt-6 grid gap-3 md:grid-cols-2">
-                <textarea value={decision.note} onChange={(event) => setDecision((current) => ({ ...current, note: event.target.value }))} placeholder="Add internal notes" className="min-h-28 rounded-2xl border border-white/10 bg-ink px-4 py-3 text-white outline-none md:col-span-2" />
-                <button onClick={addNote} className="rounded-2xl border border-white/10 px-4 py-3 text-white hover:bg-white/5">Add note</button>
-                <div className="text-sm text-slate-400 self-center">Notes are stored in the application audit trail.</div>
-              </div>
-
-              {message ? <div className="mt-4 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-sm text-emerald-100">{message}</div> : null}
-            </div>
-
-            <div className="rounded-[2rem] border border-white/10 bg-panel/80 p-6">
-              <h3 className="text-lg font-semibold text-white">Document Checklist</h3>
-              <div className="mt-4 space-y-3">
-                {allDocuments.map((document) => (
-                  <label key={document.id} className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-slate-300">
-                    <div className="mt-1 flex gap-2">
-                      <input type="checkbox" value={document.id} onChange={(event) => handleCheckbox(event, 'flaggedDocuments')} className="h-4 w-4 rounded border-white/20 bg-ink text-gold" title="Flag document" />
-                      <input type="checkbox" value={document.id} onChange={(event) => handleCheckbox(event, 'mismatchedDocuments')} className="h-4 w-4 rounded border-white/20 bg-ink text-amber-400" title="Mark identity mismatch" />
-                    </div>
-                    <div className="flex-1">
-                      <div className="font-semibold text-white">{document.label}</div>
-                      <div className="text-xs text-slate-400">Status: {document.status}</div>
-                      <div className="mt-1 text-slate-300">{document.instructions}</div>
-                    </div>
-                  </label>
-                ))}
-              </div>
-            </div>
-          </>
-        ) : (
-          <div className="rounded-[2rem] border border-white/10 bg-panel/80 p-6 text-slate-300">No application selected.</div>
-        )}
-
-        <DocumentChecklist documentGroups={selectedApplication?.checklist?.length ? [{ title: 'Validated documents', documents: selectedApplication.checklist }] : []} showInstructions={false} />
-      </section>
+      )}
     </div>
   );
 }

@@ -1,103 +1,115 @@
-# Bank Loan Approval System
+# Intelligent Loan Origination & Risk Underwriting Platform (v2)
 
-A full-stack loan approval workflow application with role-based access, tailored document validation, admin review controls, financier decisioning, JWT auth, OTP password reset simulation, and PDF decision letters.
+A full-stack FinTech loan approval and risk underwriting system featuring **hybrid ML credit scoring with exact SHAP explainability**, **automated document forensics & OCR**, **counterfactual "Path to Approval" recommendations**, **interactive EMI/FOIR simulation**, **counter-offer negotiation**, and a **SHA-256 hash-chained tamper-evident audit log**.
 
-This repository is organized as a monorepo with separate backend and frontend workspaces.
+Organized as a monorepo with separate `backend` and `frontend` workspaces.
+
+---
+
+## Key Features
+
+- **Hybrid AI Underwriting & Exact SHAP Explainability:** Combines deterministic banking policy rules (FOIR caps, credit score floors, LTV, age-at-maturity windows) with a calibrated logistic-regression Probability of Default (PD) model. Every decision includes exact closed-form SHAP feature attributions in human-readable language.
+- **Counterfactual "Path to Approval" Engine:** Computes realistic, effort-ranked adjustments (loan amount reduction, tenure extension, debt paydown, or credit score improvement) and verifies each suggestion against the live decision engine.
+- **Automated Document Forensics & Verification:** Performs magic-byte MIME inspection, PDF/EXIF editing-software metadata detection, text/OCR extraction, Verhoeff checksum & PAN validation, Jaro-Winkler fuzzy name cross-matching, and cross-applicant duplicate hashing—with API-level redaction so applicants never see internal fraud signals.
+- **Interactive Loan & FOIR Simulator:** Real-time browser-side EMI, FOIR gauge, and amortization schedule sliders paired with debounced `/applications/simulate` ML risk previews.
+- **Counter-Offer Negotiation State Machine:** Supports multi-round term negotiations (`PENDING -> COUNTERED -> ACCEPTED / REJECTED`) enforced by database-level partial unique indexes to prevent race conditions.
+- **Tamper-Evident Audit Log & QR-Sealed Sanction Letters:** Append-only audit events linked via SHA-256 hash chains and protected by SQLite triggers, plus PDFKit sanction letters embedded with an HMAC-SHA256 verification QR code (`/verify/:appId/:seal`).
+- **Hardened Role-Based Security:** HS256-pinned JWTs with `tokenVersion` revocation, account lockout after failed attempts, invite-code gated staff registration, Zod schema validation, and 63 automated integration/unit tests.
+
+---
 
 ## Tech Stack
 
-- Frontend: React, React Router, Tailwind CSS, Vite
-- Backend: Node.js, Express
-- Database: MongoDB via Mongoose, with in-memory fallback when `MONGO_URI` is not provided
-- Auth: JWT + bcrypt
+- **Frontend:** React, React Router, Tailwind CSS, Vite
+- **Backend:** Node.js, Express, Zod, Multer, PDFKit
+- **Database:** SQLite (`better-sqlite3`) with versioned migrations, WAL mode, partial unique indexes, and triggers (portable DDL for PostgreSQL)
+- **ML & Forensics:** Python (`scikit-learn` training pipeline exporting `model.json` for pure-JS inference), `pdfjs-dist`, `exifr`, Tesseract OCR
+- **Testing:** Node native test runner (`node --test`, 63 tests across 12 suites) + frontend/backend math parity verification
 
-## Folder Structure
-This is the folder structure
+---
 
-```text
-.
-├── package.json
-├── package-lock.json
-├── .gitignore
-├── .env.example
-├── backend
-│   ├── package.json
-│   ├── uploads
-│   └── src
-│       ├── config
-│       ├── data
-│       ├── middleware
-│       ├── routes
-│       ├── services
-│       └── utils
-├── frontend
-│   ├── package.json
-│   ├── src
-│   │   ├── api
-│   │   ├── components
-│   │   ├── context
-│   │   ├── pages
-│   │   └── main.jsx
-│   └── vite.config.js
-```
+## Project Structure
 
-## Setup
+    .
+    ├── package.json
+    ├── package-lock.json
+    ├── .env.example
+    ├── .gitignore
+    ├── docs/
+    │   └── UPGRADE_GUIDE.md          # Architecture deep dive & interview playbook
+    ├── backend/
+    │   ├── package.json
+    │   ├── tests/                    # 63 automated security, ML, audit & API tests
+    │   └── src/
+    │       ├── config/               # Environment configuration
+    │       ├── data/                 # Loan rules, policy limits, seed data
+    │       ├── db/                   # SQLite connection & versioned schema migrations
+    │       ├── middleware/           # JWT auth, rate limiting, Multer upload, Zod validation
+    │       ├── ml/                   # Hybrid decision engine, SHAP scoring, counterfactuals, train_model.py
+    │       ├── routes/               # Auth, applications, analytics, lookup, public QR verify
+    │       ├── services/             # Underwriting, document forensics, OCR, offers, PDF, hash-chain audit
+    │       ├── utils/                # EMI amortization, Verhoeff checksum, Jaro-Winkler name matching
+    │       └── validation/           # Zod request schemas
+    └── frontend/
+        ├── package.json
+        ├── scripts/
+        │   └── checkParity.mjs       # Verifies 100 EMI/amortization scenarios match backend math
+        └── src/
+            ├── api/                  # API client
+            ├── components/           # LoanSimulator, ExplanationPanel, OfferNegotiation, AuditTimeline, AnalyticsCharts
+            ├── context/              # AuthContext
+            ├── pages/                # Landing, Auth, Public QR Verify, Applicant/Financier/Admin Dashboards
+            └── utils/                # Client-side financial & amortization calculations
 
-1. `npm install` at the repository root (installs both workspaces).
-2. `cp .env.example .env` (all defaults work for a local demo; SQLite file is created automatically).
-3. `npm run dev` starts the API on :5000 and the client on :5173. Demo data is seeded on first start.
-4. Optional: `npm test --workspace backend` (63 tests) and `node frontend/scripts/checkParity.mjs` (browser vs server EMI parity).
-5. Optional: retrain the credit model with `python3 backend/src/ml/train_model.py` (add `--csv your.csv` to use real data).
+---
 
-See `docs/UPGRADE_GUIDE.md` for architecture, design decisions and interview talking points.
+## Quick Start
 
-### Environment Variables
+1. **Install dependencies** (from the repository root):
 
-See `.env.example` for the full annotated list (JWT, invite code, DB path, upload dir, OCR, QR base URL).
+       npm install
 
-## Available Scripts
+2. **Configure environment variables:**
 
-- `npm run dev` - starts server and client together
-- `npm run build` - client production build
-- `npm run start` - backend only
-- `npm test --workspace backend` - automated test suite
+       cp .env.example .env
 
-## GitHub Push
+   *(All defaults work out of the box; the SQLite database and demo data are created automatically on first start.)*
 
-The repository is now structured so you can initialize git at the root and push it as one project.
+3. **Run the development servers:**
 
-If you have not created the GitHub repo yet, do this from the root folder:
+       npm run dev
 
-```bash
-git init
-git add .
-git commit -m "Initial bank loan approval system"
-git branch -M main
-git remote add origin <your-github-repo-url>
-git push -u origin main
-```
+   - Frontend: `http://localhost:5173`
+   - Backend API: `http://localhost:5000`
 
-Do not commit `node_modules`; they are intentionally ignored.
+---
 
 ## Demo Accounts
 
-The backend seeds these demo users on first start:
+The backend seeds three role-based demo accounts on startup:
 
-- Applicant: `applicant@example.com` / `Password@123`
-- Admin: `admin@example.com` / `Password@123`
-- Financier: `financier@example.com` / `Password@123`
+| Role | Email | Password |
+| :--- | :--- | :--- |
+| **Applicant** | `applicant@example.com` | `Password@123` |
+| **Financier** | `financier@example.com` | `Password@123` |
+| **Admin** | `admin@example.com` | `Password@123` |
 
-## Workflow
+*(Note: New Applicant signups require a 10+ character password with uppercase, lowercase, digit, and symbol. New Financier/Admin signups require `STAFF_INVITE_CODE` from `.env`.)*
 
-- Applicants select a loan type and employment type.
-- The API returns a strict, loan-specific checklist with exact instructions.
-- Applicants upload documents using the generated field names.
-- Admins review the application, flag documents, mark identity mismatches, add notes, and recommend approve / conditional approve / reject.
-- Financiers review risk, structure the loan, finalize the decision, and generate PDF decision letters.
+---
 
-## Notes
+## Available Scripts
 
-- Allowed document formats are PDF, JPG and PNG, max 5 MB each; file type is verified by magic bytes, not the extension.
-- Storage is SQLite (`better-sqlite3`) with versioned migrations; the schema is portable to PostgreSQL.
-- Staff signup needs `STAFF_INVITE_CODE`. Passwords need 10+ characters with upper, lower, digit and symbol.
-- The credit model is trained on synthetic data (documented in `train_model.py`); it demonstrates the pipeline, not real-world accuracy.
+- `npm run dev` — Starts both backend API and frontend Vite dev server
+- `npm run build` — Builds the frontend production bundle
+- `npm run start` — Runs the backend server in production mode
+- `npm test --workspace backend` — Runs the 63-test backend suite
+- `node frontend/scripts/checkParity.mjs` — Verifies browser vs. server EMI and amortization parity
+- `python3 backend/src/ml/train_model.py` — Retrains the credit PD model (supports `--csv path/to/data.csv`)
+
+---
+
+## Architecture & Limitations
+
+- **Architecture & Interview Playbook:** See [`docs/UPGRADE_GUIDE.md`](docs/UPGRADE_GUIDE.md) for detailed explanations of the repository pattern, SHAP math, counterfactual search, hash-chain verification, and security design.
+- **Model Training Data:** The default `model.json` is trained on synthetic credit data generated in `train_model.py` to demonstrate calibrated PD scoring and exact SHAP explainability; real-world deployment requires retraining on historical portfolio data (`--csv`).
